@@ -31,75 +31,40 @@ Maya is a Telegram shopping and styling assistant that finds real Amazon India p
 | Speech-to-text | Groq Whisper (`whisper-large-v3-turbo`) |
 | Memory | Redis Chat Memory (session TTL: 24 hours) |
 | Messaging | Telegram Bot API |
-| Local runtime | Docker Compose (n8n + Redis) |
+| Runtime | n8n local or n8n Cloud |
 
 ## Setup & Run
 
 ### Prerequisites
 
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) with Docker Compose v2
+- [n8n](https://n8n.io/) local or [n8n Cloud](https://n8n.io/cloud/)
 - Telegram bot token from [@BotFather](https://t.me/BotFather)
 - Google Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey)
 - Groq API key from [Groq Console](https://console.groq.com/keys)
 - ScraperAPI key from [ScraperAPI](https://www.scraperapi.com/)
-- [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) or [ngrok](https://ngrok.com/download) (only if your n8n is not already publicly reachable)
+- [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) or [ngrok](https://ngrok.com/download) for a simple tunnel (only needed when n8n runs locally)
 
-### 1. Clone the repo
+### 1. Get the workflow file
 
 ```bash
 git clone https://github.com/mrksai2006/ai-shopping-assistant.git
-cd ai-shopping-assistant
 ```
 
-### 2. Create `.env`
+There is no build or install step — the whole assistant is the single file `workflow/ai-shopping-assistant.json`.
+
+### 2. Import it into n8n
+
+- **n8n Cloud:** open your workspace → **Workflows** → **Create Workflow** → **⋯** menu → **Import from File…** → select `workflow/ai-shopping-assistant.json`.
+- **n8n local (UI):** open `http://localhost:5678` and import the same file the same way.
+- **n8n local (CLI, optional):**
 
 ```bash
-cp .env.example .env
+n8n import:workflow --input=workflow/ai-shopping-assistant.json
 ```
 
-Generate a random encryption key and put it in `N8N_ENCRYPTION_KEY`:
+### 3. Add credentials and keys
 
-```bash
-openssl rand -hex 32
-```
-
-Keep your Telegram, Gemini, Groq and ScraperAPI keys handy — you will enter them in n8n in step 6.
-
-### 3. Start n8n and Redis
-
-```bash
-docker compose up -d
-```
-
-n8n is now at http://localhost:5678 (the first start downloads the n8n image and runs database migrations) and can reach Redis at host `redis`, port `6379`.
-
-### 4. Expose n8n to Telegram
-
-The Telegram Trigger node receives updates through a Telegram webhook, so Telegram needs a public HTTPS URL that reaches your n8n.
-
-In a second terminal, open a quick tunnel:
-
-```bash
-cloudflared tunnel --url http://localhost:5678
-```
-
-Copy the generated `https://<random>.trycloudflare.com` URL, set it as `WEBHOOK_URL` in `.env` (with a trailing slash), then apply the change:
-
-```bash
-docker compose up -d
-```
-
-If n8n is already on a public HTTPS URL (n8n Cloud, VPS, reverse proxy), set `WEBHOOK_URL` to that URL and skip the tunnel. Quick-tunnel URLs change on every restart; use a named tunnel or deploy n8n publicly for a 24/7 bot.
-
-### 5. Import the workflow
-
-```bash
-docker compose exec -T -u node n8n n8n import:workflow --input=/workflows/ai-shopping-assistant.json
-```
-
-### 6. Add credentials in n8n
-
-Open http://localhost:5678 (or your public URL), create the owner account if prompted, and open the **AI Shopping Assistant** workflow.
+Open the imported **AI Shopping Assistant** workflow and fill these in:
 
 | Node | What to do |
 | --- | --- |
@@ -107,13 +72,35 @@ Open http://localhost:5678 (or your public URL), create the owner account if pro
 | **Google Gemini Chat Model** | Create or select a **Google Gemini** credential with your Gemini API key. |
 | **Scraper API** | Open the node → *Query Parameters* → replace `YOUR_SCRAPERAPI_KEY` with your ScraperAPI key. |
 | **HTTP Request** (Groq Whisper) | Open the node → *Header Parameters* → replace `YOUR_GROQ_API_KEY` in `Bearer YOUR_GROQ_API_KEY` with your Groq key. |
-| **Redis Chat Memory** | Create or select a **Redis** credential: host `redis`, port `6379`, database `0`, password empty, SSL off. |
+| **Redis Chat Memory** | Create or select a **Redis** credential pointing to your Redis instance (host, port, password). |
 
 Click **Save**.
 
-### 7. Publish and chat
+### 4. Make local n8n reachable from Telegram
 
-Click **Publish** in the top-right corner to activate the workflow (on older n8n versions, toggle **Active** on instead). Now message your bot on Telegram:
+Telegram sends bot updates to a public HTTPS webhook, so a local URL like `http://localhost:5678` cannot receive them directly. **n8n Cloud already has a public HTTPS URL — skip to step 5.**
+
+For local n8n, start a tunnel in a terminal:
+
+```bash
+cloudflared tunnel --url http://localhost:5678
+```
+
+Or use ngrok: `ngrok http 5678`. Copy the generated `https://...` URL, then start n8n with that URL as its webhook base:
+
+```bash
+WEBHOOK_URL=https://<your-tunnel-url>/ n8n start
+```
+
+Using npx? Run `WEBHOOK_URL=https://<your-tunnel-url>/ npx n8n start`. On Windows PowerShell:
+
+```powershell
+$env:WEBHOOK_URL = "https://<your-tunnel-url>/"; npx n8n start
+```
+
+### 5. Publish and chat
+
+Click **Publish** in the top-right corner (on older n8n versions, toggle **Active** on). Then message your bot on Telegram:
 
 - `smartphones under 20000`
 - `running shoes under 2000`
@@ -121,13 +108,6 @@ Click **Publish** in the top-right corner to activate the workflow (on older n8n
 - Or send a voice note saying any of the above.
 
 The reply arrives in the same chat.
-
-### Stop or reset
-
-```bash
-docker compose down       # stop containers; keep workflows and credentials
-docker compose down -v    # stop and delete n8n data and Redis
-```
 
 ## How it works
 
@@ -151,11 +131,10 @@ ai-shopping-assistant/
 │   ├── voice-demo.png               # Telegram voice note conversation
 │   ├── product-results.png          # Amazon India results returned by Maya
 │   └── workflow.png                 # n8n canvas diagram
-├── docker-compose.yml               # n8n + Redis runtime
-├── .env.example                     # settings and API key placeholders
+├── .env.example                     # credential reference (not auto-loaded)
 ├── .gitignore
 ├── LICENSE                          # MIT
 └── README.md
 ```
 
-The assistant itself is the single file `workflow/ai-shopping-assistant.json`: it holds the Maya system prompt, Gemini chat model, Redis memory, Groq transcription request, ScraperAPI tool and Telegram trigger/reply nodes. The workflow export contains placeholder keys only; real credentials stay in n8n and `.env` (which is gitignored).
+The assistant itself is the single file `workflow/ai-shopping-assistant.json`: it holds the Maya system prompt, Gemini chat model, Redis memory, Groq transcription request, ScraperAPI tool and Telegram trigger/reply nodes. The workflow export contains placeholder keys only; real credentials stay in your n8n instance (or a local `.env`, which is gitignored).
