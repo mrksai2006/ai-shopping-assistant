@@ -16,7 +16,7 @@ Maya is a Telegram shopping and styling assistant that finds real Amazon India p
 
 - **Amazon India product search** — ask for something like "smartphones under 20000" and get up to five real listings with price, rating, key specs and a buy link.
 - **Styling consultant mode** — for questions like "how to style a blue kurti", Maya asks about occasion, color and weather first, then suggests outfits, footwear and accessories.
-- **Text and voice input** — text messages go straight to the agent; voice notes are fetched from Telegram, converted from `.oga` to `.ogg` and transcribed with Groq Whisper.
+- **Text and voice input** — text messages go straight to the agent; voice notes are fetched from Telegram, renamed from `.oga` to `.ogg` and transcribed with Groq Whisper.
 - **Per-user memory** — Redis Chat Memory keeps each Telegram user's conversation context for 24 hours.
 - **Grounded answers** — products come live from ScraperAPI's Amazon search HTML; the agent is instructed to show only real scraped data and never invent listings.
 - **Telegram-native replies** — the answer is sent back to the same chat in a short, formatted message.
@@ -71,7 +71,7 @@ Keep your Telegram, Gemini, Groq and ScraperAPI keys handy — you will enter th
 docker compose up -d
 ```
 
-n8n is now at http://localhost:5678 and can reach Redis at host `redis`, port `6379`.
+n8n is now at http://localhost:5678 (the first start downloads the n8n image and runs database migrations) and can reach Redis at host `redis`, port `6379`.
 
 ### 4. Expose n8n to Telegram
 
@@ -94,7 +94,7 @@ If n8n is already on a public HTTPS URL (n8n Cloud, VPS, reverse proxy), set `WE
 ### 5. Import the workflow
 
 ```bash
-docker compose exec -T n8n n8n import:workflow --input=/workflows/ai-shopping-assistant.json
+docker compose exec -T -u node n8n n8n import:workflow --input=/workflows/ai-shopping-assistant.json
 ```
 
 ### 6. Add credentials in n8n
@@ -107,13 +107,13 @@ Open http://localhost:5678 (or your public URL), create the owner account if pro
 | **Google Gemini Chat Model** | Create or select a **Google Gemini** credential with your Gemini API key. |
 | **Scraper API** | Open the node → *Query Parameters* → replace `YOUR_SCRAPERAPI_KEY` with your ScraperAPI key. |
 | **HTTP Request** (Groq Whisper) | Open the node → *Header Parameters* → replace `YOUR_GROQ_API_KEY` in `Bearer YOUR_GROQ_API_KEY` with your Groq key. |
-| **Redis Chat Memory** | Create or select a **Redis** credential: host `redis`, port `6379`, password empty. |
+| **Redis Chat Memory** | Create or select a **Redis** credential: host `redis`, port `6379`, database `0`, password empty, SSL off. |
 
 Click **Save**.
 
-### 7. Activate and chat
+### 7. Publish and chat
 
-Toggle **Active** on, then message your bot on Telegram:
+Click **Publish** in the top-right corner to activate the workflow (on older n8n versions, toggle **Active** on instead). Now message your bot on Telegram:
 
 - `smartphones under 20000`
 - `running shoes under 2000`
